@@ -19,6 +19,7 @@ pub fn calculate_plan_based_metric(
         .map(|hyp| (hyp, 0))
         .collect();
 
+    // Get all possible plans per hypothesis
     for (hyp, total_answer_set_count) in hypotheses.iter_mut() {
         let count = nav
             .nav
@@ -27,6 +28,7 @@ pub fn calculate_plan_based_metric(
         *total_answer_set_count = count as i32;
     }
 
+    // Compare total plan count and possible plans under current facets/observation per hypothesis
     for (hyp, total_answer_set_count) in hypotheses.iter_mut() {
         let count = nav
             .nav
@@ -47,11 +49,11 @@ pub fn calculate_plan_based_metric(
 
         if *total_answer_set_count != 0 {
             println!(
-                "Ratio: {:}\n",
+                "Ratio: {:.3}\n",
                 restricted_answer_set_count as f64 / *total_answer_set_count as f64
             );
         } else {
-            println!("Ratio: {:.3}\n", 0);
+            println!("Ratio: {:}\n", 0);
         }
     }
 
@@ -60,6 +62,7 @@ pub fn calculate_plan_based_metric(
 
 #[pyfunction]
 pub fn calculate_cautious_based_metric(nav: &mut PyNavigator, route: Vec<String>) -> PyResult<()> {
+    // Key: hypothesis name; Value: all cautious consequences for that hypothesis
     let mut hypotheses_cautious: HashMap<String, Vec<String>> = nav
         .nav
         .atoms()
@@ -67,6 +70,7 @@ pub fn calculate_cautious_based_metric(nav: &mut PyNavigator, route: Vec<String>
         .map(|hyp| (hyp, vec![]))
         .collect();
 
+    // Get all cautious consequences per hypothesis
     for (hyp, cautious_consequences) in hypotheses_cautious.iter_mut() {
         let consequences = nav
             .nav
@@ -76,6 +80,8 @@ pub fn calculate_cautious_based_metric(nav: &mut PyNavigator, route: Vec<String>
         *cautious_consequences = names;
     }
 
+    // Compare cautious consequences and cautious consequences hit by facets/observations per
+    // hypothesis
     for (hyp, cautious_consequences) in hypotheses_cautious.iter_mut() {
         println!("Hypothesis: {:}", hyp);
         println!("Route: {:?}", route);
