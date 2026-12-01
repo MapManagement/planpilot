@@ -19,3 +19,12 @@ classifiers = [
 module-name = "fasb"
 features = ["extension-module"]
 bindings = "pyo3"
+
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "Cargo.toml" },
+    { file = "Cargo.lock" },
+    { file = ".cargo/config.toml" },
+    { file = "src/**/*.rs" },
+]
