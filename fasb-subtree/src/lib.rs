@@ -4,6 +4,7 @@ mod config;
 mod interpreter;
 mod is_facet;
 mod modes;
+mod recognition;
 mod significance;
 mod wfc;
 mod wrappers;

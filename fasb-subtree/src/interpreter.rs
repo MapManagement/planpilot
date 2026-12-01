@@ -4,12 +4,14 @@ pub mod interpreter_bindings {
     use crate::config::*;
     use crate::is_facet;
     use crate::modes::Mode;
+    use crate::recognition;
     use crate::significance::Significance;
     use crate::wfc::parse_weighted_facets_from_file;
     use crate::wfc::weighted_facet_count;
     use crate::wrappers::wrappers_bindings::ModeOptionUsize;
+    use crate::wrappers::wrappers_bindings::PyNavigator;
     use crate::wrappers::wrappers_bindings::perform_next_step_option_usize;
-    use crate::wrappers::wrappers_bindings::{PyNavigator, propose_next_step_option_usize};
+    use crate::wrappers::wrappers_bindings::propose_next_step_option_usize;
     use indicatif::{ProgressBar, ProgressState, ProgressStyle};
     use pyo3::exceptions::PyRuntimeError;
     use pyo3::prelude::*;
@@ -20,6 +22,7 @@ pub mod interpreter_bindings {
         soe::Collect,
         weights::{Weight, count, count_projecting},
     };
+    use std::collections::HashMap;
     use std::collections::HashSet;
     use std::fmt::Write;
     use std::num::NonZeroUsize;
@@ -1205,6 +1208,18 @@ pub mod interpreter_bindings {
     }
 
     #[pyfunction]
+    pub fn calculate_goal_probability(
+        nav: &mut PyNavigator,
+        route: Vec<String>,
+        args: Vec<String>,
+    ) -> PyResult<()> {
+        recognition::calculate_plan_based_metric(nav, route.clone(), args.clone())?;
+        recognition::calculate_cautious_based_metric(nav, route.clone())?;
+
+        Ok(())
+    }
+
+    #[pyfunction]
     pub fn command(
         expr: String,
         nav: &mut PyNavigator,
@@ -1341,6 +1356,9 @@ pub mod interpreter_bindings {
             }
             Some(DISPLAY_MODE) => {
                 println!("display mode not fully implemented yet");
+            }
+            Some(GOAL_PROBABILITY) => {
+                calculate_goal_probability(nav, route.clone(), args)?;
             }
             None => {
                 println!("noop [empty command]");

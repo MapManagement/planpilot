@@ -47,6 +47,7 @@ pub const WHILE_LOOP_OP_GT: &str = ">";
 pub const WHILE_LOOP_OP_GTE: &str = ">=";
 pub const WHILE_LOOP_OP_LT: &str = "<";
 pub const WHILE_LOOP_OP_LTE: &str = "<=";
+pub const GOAL_PROBABILITY: &str = "probs";
 
 // Hard-Coded Aliase für Rückwartskompatibilität
 pub const ACTIVATE_FACETS_ALIAS: &str = "+";
