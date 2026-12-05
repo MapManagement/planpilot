@@ -1215,6 +1215,7 @@ pub mod interpreter_bindings {
     ) -> PyResult<()> {
         recognition::calculate_plan_based_metric(nav, route.clone(), args.clone())?;
         recognition::calculate_cautious_based_metric(nav, route.clone())?;
+        recognition::calculate_significance_based_metric(nav, route.clone())?;
 
         Ok(())
     }
