@@ -115,7 +115,6 @@ def run_plasp(domain, instance, lp, encoding, dump_output, pddl_instance=True, h
     if args.encoding == "recognition":
         with open(lp, "a") as unfinished_lp_file:
             unfinished_lp_file.write(generate_goal_hypotheses(hypotheses, lp))
-            unfinished_lp_file.write("\n#show goal_achieved/1.\n")
 
     logging.info(f"plasp time: {utils.get_elapsed_time() - time:.2f}s")
     logger.info(f"plasp return code: {process.returncode}")

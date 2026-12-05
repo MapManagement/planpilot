@@ -75,5 +75,5 @@ goal_achieved(Hyp) :- candidate_goal(Hyp), holds(Var, Val, horizon) : hyp_goal_a
 goal :- goal_achieved(Hyp).
 :- not goal.
 
-#project goal_achieved/1.
+#show goal_achieved/1.
 
