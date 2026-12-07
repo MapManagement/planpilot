@@ -1,167 +1,200 @@
-use std::collections::{HashMap, HashSet};
+use pyo3::{PyResult, exceptions::PyRuntimeError, pyclass, pyfunction};
+use savan::nav::facets::Facets;
 
-use pyo3::{PyResult, exceptions::PyRuntimeError, pyfunction};
-use savan::nav::{
-    facets::Facets,
-    weights::{Weight, count},
-};
+use crate::{cache, wrappers::wrappers_bindings::PyNavigator};
 
-use crate::wrappers::wrappers_bindings::PyNavigator;
+#[pyclass]
+pub struct PlanBasedMetric {
+    hypothesis: String,
+    total_number_plan: i32,
+    restricted_number_plans: i32,
+}
+
+#[pyclass]
+pub struct CautiousBasedMetric {
+    hypothesis: String,
+    complete_cautious_cons: Vec<String>,
+    restricted_cautious_cons: Vec<String>,
+}
+
+#[pyclass]
+pub struct SignificanceBasedMetric {
+    hypothesis: String,
+    complete_facets: Vec<String>,
+    available_facets: Vec<String>,
+}
 
 #[pyfunction]
 pub fn calculate_plan_based_metric(
     nav: &mut PyNavigator,
     route: Vec<String>,
     args: Vec<String>,
-) -> PyResult<()> {
-    // Key: hypothesis name; Value: number of plans for that hypothesis
-    let mut hypotheses: HashMap<String, i32> = nav
+) -> PyResult<Vec<PlanBasedMetric>> {
+    // Key: hypothesis name; Value: number of plans for that hypothesis and restricted number of
+    // plans for that hypothesis
+    let mut hypotheses: Vec<PlanBasedMetric> = nav
         .nav
         .atoms()
         .filter(|a| a.starts_with("goal_achieved("))
-        .map(|hyp| (hyp, 0))
+        .map(|hyp| PlanBasedMetric {
+            hypothesis: hyp,
+            total_number_plan: 0,
+            restricted_number_plans: 0,
+        })
         .collect();
 
     // Get all possible plans per hypothesis
-    for (hyp, total_answer_set_count) in hypotheses.iter_mut() {
+    for hyp in hypotheses.iter_mut() {
         let count = nav
             .nav
-            .enumerate_solutions_quietly(None, [hyp.as_str()].into_iter())
+            .enumerate_solutions_quietly(None, [hyp.hypothesis.as_str()].into_iter())
             .map_err(|_| PyRuntimeError::new_err("enumerate_solutions_quietly failed"))?;
-        *total_answer_set_count = count as i32;
+        hyp.total_number_plan = count as i32;
     }
 
     // Compare total plan count and possible plans under current facets/observation per hypothesis
-    for (hyp, total_answer_set_count) in hypotheses.iter_mut() {
+    for hyp in hypotheses.iter_mut() {
         let count = nav
             .nav
             .enumerate_solutions_quietly(
                 None,
-                route
-                    .iter()
-                    .chain(args.iter())
-                    .chain([hyp])
-                    .map(String::as_str),
+                route.iter().chain(args.iter()).chain([&hyp.hypothesis]),
             )
             .map_err(|_| PyRuntimeError::new_err("enumerate_solutions_quietly failed"))?;
-        let restricted_answer_set_count = count as i32;
+        hyp.restricted_number_plans = count as i32;
 
-        println!("Hypothesis: {:}", hyp);
-        println!("Non-restrictive solutions: {:}", total_answer_set_count);
-        println!("Current solutions: {:}", restricted_answer_set_count);
+        println!("Hypothesis: {:}", hyp.hypothesis);
+        println!(
+            "Non-restrictive solutions: {:}",
+            hyp.restricted_number_plans
+        );
+        println!("Current solutions: {:}", hyp.total_number_plan);
 
-        if *total_answer_set_count != 0 {
+        if hyp.total_number_plan != 0 {
             println!(
                 "Ratio: {:.3}\n",
-                restricted_answer_set_count as f64 / *total_answer_set_count as f64
+                hyp.restricted_number_plans as f64 / hyp.total_number_plan as f64
             );
         } else {
             println!("Ratio: {:.3}\n", 0);
         }
     }
 
-    Ok(())
+    Ok(hypotheses)
 }
 
 #[pyfunction]
-pub fn calculate_cautious_based_metric(nav: &mut PyNavigator, route: Vec<String>) -> PyResult<()> {
+pub fn calculate_cautious_based_metric(
+    nav: &mut PyNavigator,
+    route: Vec<String>,
+) -> PyResult<Vec<CautiousBasedMetric>> {
     // Key: hypothesis name; Value: all cautious consequences for that hypothesis
-    let mut hypotheses_cautious: HashMap<String, Vec<String>> = nav
+    let mut hypotheses: Vec<CautiousBasedMetric> = nav
         .nav
         .atoms()
         .filter(|a| a.starts_with("goal_achieved("))
-        .map(|hyp| (hyp, vec![]))
+        .map(|hyp| CautiousBasedMetric {
+            hypothesis: hyp,
+            complete_cautious_cons: vec![],
+            restricted_cautious_cons: vec![],
+        })
         .collect();
 
     // Get all cautious consequences per hypothesis
-    for (hyp, cautious_consequences) in hypotheses_cautious.iter_mut() {
+    for hyp in hypotheses.iter_mut() {
         let consequences = nav
             .nav
-            .cautious_consequences([hyp.as_str()].into_iter())
+            .cautious_consequences([hyp.hypothesis.as_str()].into_iter())
             .ok_or(PyRuntimeError::new_err("cautious_consequences failed"))?;
         let names: Vec<String> = consequences.iter().map(|s| s.to_string()).collect();
-        *cautious_consequences = names;
+        hyp.complete_cautious_cons = names;
     }
 
     // Compare cautious consequences and cautious consequences hit by facets/observations per
     // hypothesis
-    for (hyp, cautious_consequences) in hypotheses_cautious.iter_mut() {
-        println!("Hypothesis: {:}", hyp);
+    for hyp in hypotheses.iter_mut() {
+        println!("Hypothesis: {:}", hyp.hypothesis);
         println!("Route: {:?}", route);
 
-        let hash_cautious: HashSet<_> = cautious_consequences.iter().collect();
-        let hash_observations: HashSet<_> = route.iter().collect();
+        hyp.restricted_cautious_cons = hyp
+            .complete_cautious_cons
+            .iter()
+            .filter(|c| route.contains(c))
+            .cloned()
+            .collect();
 
-        let overlap_count = hash_cautious.intersection(&hash_observations).count();
+        let overlap_count = hyp.restricted_cautious_cons.len();
 
         println!(
             "Total number of cautious consequences: {:}",
-            cautious_consequences.len()
+            hyp.complete_cautious_cons.len()
         );
         println!(
             "Cautious consequences hit by observations: {:}",
             overlap_count
         );
 
-        if !cautious_consequences.is_empty() {
+        if !hyp.complete_cautious_cons.is_empty() {
             println!(
                 "Ratio: {:.3}\n",
-                overlap_count as f64 / cautious_consequences.len() as f64
+                overlap_count as f64 / hyp.complete_cautious_cons.len() as f64
             );
         } else {
             println!("Ratio: {:.3}\n", 0);
         }
     }
 
-    Ok(())
+    Ok(hypotheses)
 }
 
 #[pyfunction]
 pub fn calculate_significance_based_metric(
     nav: &mut PyNavigator,
     route: Vec<String>,
-) -> PyResult<()> {
-    let hypotheses: Vec<String> = nav
+) -> PyResult<Vec<SignificanceBasedMetric>> {
+    let mut hypotheses: Vec<SignificanceBasedMetric> = nav
         .nav
         .atoms()
         .filter(|a| a.starts_with("goal_achieved("))
+        .map(|hyp| SignificanceBasedMetric {
+            hypothesis: hyp,
+            complete_facets: vec![],
+            available_facets: vec![],
+        })
         .collect();
 
-    for hyp in hypotheses.iter() {
-        let hyp_route: Vec<String> = route.iter().cloned().chain([hyp.clone()]).collect();
+    for hyp in hypotheses.iter_mut() {
+        let hyp_route: Vec<String> = route
+            .iter()
+            .cloned()
+            .chain([hyp.hypothesis.clone()])
+            .collect();
 
         // Context: No facets activated for this hypothesis
-        let total_facet_count =
-            count(&mut Weight::FacetCounting, &mut nav.nav, hyp_route.iter()).unwrap() as f32;
+        hyp.complete_facets = cache::facets(nav, &hyp_route, "facets by route failed")?;
+        let total_facet_count = hyp.complete_facets.len() as f32;
 
         // Context: Observations / activated facets
         let mut current_hyp_route = route.clone();
-        current_hyp_route.push(hyp.to_string());
-        let current_facet_count = count(
-            &mut Weight::FacetCounting,
-            &mut nav.nav,
-            current_hyp_route.iter(),
-        )
-        .unwrap() as f32;
+        current_hyp_route.push(hyp.hypothesis.to_string());
+        hyp.available_facets = cache::facets(nav, &current_hyp_route, "facets by route failed")?;
+        let current_facet_count = hyp.available_facets.len() as f32;
 
-        println!("Hypothesis: {:}", hyp);
+        println!("Hypothesis: {:}", hyp.hypothesis);
         println!("Total number of facets: {:}", total_facet_count);
         println!(
-            "Current number of facets reduced by observations: {:}",
+            "Current number of facets (possibly reduced by observations): {:}",
             current_facet_count
         );
 
         if total_facet_count == 0.0 {
             println!("Ratio: {:.3}", 0);
         } else {
-            println!(
-                "Ratio: {:.3}",
-                current_facet_count as f32 / total_facet_count as f32
-            );
+            println!("Ratio: {:.3}", current_facet_count / total_facet_count);
         }
     }
 
-    Ok(())
+    Ok(hypotheses)
 }
 
 /*fn significance(
