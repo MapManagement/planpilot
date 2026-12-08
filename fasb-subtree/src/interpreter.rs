@@ -5,6 +5,7 @@ pub mod interpreter_bindings {
     use crate::is_facet;
     use crate::modes::Mode;
     use crate::recognition;
+    use crate::recognition::calculate_full_route;
     use crate::significance::Significance;
     use crate::wfc::parse_weighted_facets_from_file;
     use crate::wfc::weighted_facet_count;
@@ -13,6 +14,7 @@ pub mod interpreter_bindings {
     use crate::wrappers::wrappers_bindings::perform_next_step_option_usize;
     use crate::wrappers::wrappers_bindings::propose_next_step_option_usize;
     use indicatif::{ProgressBar, ProgressState, ProgressStyle};
+    use pyo3::PyResult;
     use pyo3::exceptions::PyRuntimeError;
     use pyo3::prelude::*;
     use regex::Regex;
@@ -22,7 +24,6 @@ pub mod interpreter_bindings {
         soe::Collect,
         weights::{Weight, count, count_projecting},
     };
-    use std::collections::HashMap;
     use std::collections::HashSet;
     use std::fmt::Write;
     use std::num::NonZeroUsize;
@@ -1221,6 +1222,24 @@ pub mod interpreter_bindings {
     }
 
     #[pyfunction]
+    pub fn generate_full_timeline_report(
+        nav: &mut PyNavigator,
+        route: Vec<String>,
+        args: Vec<String>,
+    ) -> PyResult<()> {
+        let timeline = recognition::calculate_full_route(
+            nav,
+            route,
+            args,
+            recognition::MetricType::Significance,
+        )?;
+
+        println!("{:?}", timeline);
+
+        Ok(())
+    }
+
+    #[pyfunction]
     pub fn command(
         expr: String,
         nav: &mut PyNavigator,
@@ -1360,6 +1379,9 @@ pub mod interpreter_bindings {
             }
             Some(GOAL_PROBABILITY) => {
                 calculate_goal_probability(nav, route.clone(), args)?;
+            }
+            Some(GOAL_TIMELINE_METRIC) => {
+                generate_full_timeline_report(nav, route.clone(), args)?;
             }
             None => {
                 println!("noop [empty command]");

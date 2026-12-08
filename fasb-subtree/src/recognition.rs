@@ -1,27 +1,37 @@
-use pyo3::{PyResult, exceptions::PyRuntimeError, pyclass, pyfunction};
+use std::collections::HashMap;
+
+use pyo3::{FromPyObject, PyResult, exceptions::PyRuntimeError, pyclass, pyfunction};
 use savan::nav::facets::Facets;
 
 use crate::{cache, wrappers::wrappers_bindings::PyNavigator};
 
 #[pyclass]
 pub struct PlanBasedMetric {
-    hypothesis: String,
-    total_number_plan: i32,
-    restricted_number_plans: i32,
+    pub hypothesis: String,
+    pub total_number_plan: i32,
+    pub restricted_number_plans: i32,
 }
 
 #[pyclass]
 pub struct CautiousBasedMetric {
-    hypothesis: String,
-    complete_cautious_cons: Vec<String>,
-    restricted_cautious_cons: Vec<String>,
+    pub hypothesis: String,
+    pub complete_cautious_cons: Vec<String>,
+    pub restricted_cautious_cons: Vec<String>,
 }
 
 #[pyclass]
 pub struct SignificanceBasedMetric {
-    hypothesis: String,
-    complete_facets: Vec<String>,
-    available_facets: Vec<String>,
+    pub hypothesis: String,
+    pub complete_facets: Vec<String>,
+    pub available_facets: Vec<String>,
+}
+
+#[pyclass(from_py_object)]
+#[derive(Clone, Copy)]
+pub enum MetricType {
+    Plan,
+    Cautious,
+    Significance,
 }
 
 #[pyfunction]
@@ -64,11 +74,8 @@ pub fn calculate_plan_based_metric(
         hyp.restricted_number_plans = count as i32;
 
         println!("Hypothesis: {:}", hyp.hypothesis);
-        println!(
-            "Non-restrictive solutions: {:}",
-            hyp.restricted_number_plans
-        );
-        println!("Current solutions: {:}", hyp.total_number_plan);
+        println!("Non-restrictive solutions: {:}", hyp.total_number_plan);
+        println!("Current solutions: {:}", hyp.restricted_number_plans);
 
         if hyp.total_number_plan != 0 {
             println!(
@@ -197,52 +204,71 @@ pub fn calculate_significance_based_metric(
     Ok(hypotheses)
 }
 
-/*fn significance(
+#[pyfunction]
+pub fn calculate_full_route(
     nav: &mut PyNavigator,
-    route: &[String],
-    y: String,
-    facet_inducing_atoms: &[String],
-    re: Regex,
-) -> Result<(f32, f32), String> {
-    let mut ctx = route.to_vec();
-    ctx.push(y.clone());
+    route: Vec<String>,
+    args: Vec<String>,
+    metric_type: MetricType,
+) -> PyResult<HashMap<String, Vec<(String, f32)>>> {
+    let mut timeline: HashMap<String, Vec<(String, f32)>> = HashMap::new();
 
-    let fc = count(&mut Weight::FacetCounting, &mut nav.nav, ctx.iter()).unwrap() as f32;
+    for i in 0..route.len() {
+        let current_route = route[..=i].to_vec();
+        let current_facet = route[i].clone();
 
-    if fc == 0.0 {
-        if nav
-            .nav
-            .enumerate_solutions_quietly(Some(1), ctx.iter())
-            .is_ok_and(|n| n < 1)
-        {
-            Err("no facets, no answer set".to_string())
-        } else {
-            Err("no facets, unique answer set".to_string())
+        match metric_type {
+            MetricType::Plan => {
+                let result = calculate_plan_based_metric(nav, current_route, args.clone())?;
+
+                for metric in result {
+                    let metric_value = if metric.total_number_plan != 0 {
+                        metric.restricted_number_plans as f32 / metric.total_number_plan as f32
+                    } else {
+                        0.0
+                    };
+
+                    timeline
+                        .entry(metric.hypothesis)
+                        .or_default()
+                        .push((current_facet.clone(), metric_value));
+                }
+            }
+            MetricType::Cautious => {
+                let result = calculate_cautious_based_metric(nav, current_route)?;
+
+                for metric in result {
+                    let metric_value = if !metric.complete_cautious_cons.is_empty() {
+                        metric.restricted_cautious_cons.len() as f32
+                            / metric.complete_cautious_cons.len() as f32
+                    } else {
+                        0.0
+                    };
+
+                    timeline
+                        .entry(metric.hypothesis)
+                        .or_default()
+                        .push((current_facet.clone(), metric_value));
+                }
+            }
+            MetricType::Significance => {
+                let result = calculate_significance_based_metric(nav, current_route)?;
+
+                for metric in result {
+                    let metric_value = if !metric.complete_facets.is_empty() {
+                        metric.available_facets.len() as f32 / metric.complete_facets.len() as f32
+                    } else {
+                        0.0
+                    };
+
+                    timeline
+                        .entry(metric.hypothesis)
+                        .or_default()
+                        .push((current_facet.clone(), metric_value));
+                }
+            }
         }
-    } else {
-        for a in facet_inducing_atoms.iter().filter(|f| re.is_match(f)) {
-            let fc_a = unsafe {
-                count(
-                    &mut Weight::FacetCounting,
-                    &mut nav.nav,
-                    ctx.iter().chain([a.clone()].iter()),
-                )
-                .unwrap_unchecked() as f32
-            };
-
-            let fc_a_exc = unsafe {
-                count(
-                    &mut Weight::FacetCounting,
-                    &mut nav.nav,
-                    ctx.iter().chain([format!("~{a}")].iter()),
-                )
-                .unwrap_unchecked() as f32
-            };
-
-            let inc: f32 = 1.0 - (fc_a / fc);
-            let exc: f32 = 1.0 - (fc_a_exc / fc);
-        }
-
-        Ok((inc, exc))
     }
-}*/
+
+    Ok(timeline)
+}
