@@ -171,11 +171,7 @@ pub fn calculate_significance_based_metric(
         .collect();
 
     for hyp in hypotheses.iter_mut() {
-        let hyp_route: Vec<String> = route
-            .iter()
-            .cloned()
-            .chain([hyp.hypothesis.clone()])
-            .collect();
+        let hyp_route: Vec<String> = [hyp.hypothesis.clone()].to_vec();
 
         // Context: No facets activated for this hypothesis
         hyp.complete_facets = cache::facets(nav, &hyp_route, "facets by route failed")?;
