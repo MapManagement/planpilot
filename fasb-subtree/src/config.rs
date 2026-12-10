@@ -49,6 +49,7 @@ pub const WHILE_LOOP_OP_LT: &str = "<";
 pub const WHILE_LOOP_OP_LTE: &str = "<=";
 pub const GOAL_PROBABILITY: &str = "probs";
 pub const GOAL_TIMELINE_METRIC: &str = "timeline_recognition";
+pub const GOAL_PREDICTION: &str = "predict";
 
 // Hard-Coded Aliase für Rückwartskompatibilität
 pub const ACTIVATE_FACETS_ALIAS: &str = "+";

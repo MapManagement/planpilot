@@ -1,11 +1,13 @@
 #[pyo3::pymodule]
 pub mod interpreter_bindings {
     use crate::cache;
+    use crate::config::GOAL_PREDICTION;
     use crate::config::*;
     use crate::is_facet;
     use crate::modes::Mode;
     use crate::recognition;
-    use crate::recognition::calculate_full_route;
+    use crate::recognition::MetricType;
+    use crate::recognition::predict_goals;
     use crate::significance::Significance;
     use crate::wfc::parse_weighted_facets_from_file;
     use crate::wfc::weighted_facet_count;
@@ -1240,6 +1242,18 @@ pub mod interpreter_bindings {
     }
 
     #[pyfunction]
+    pub fn get_goal_prediction(
+        nav: &mut PyNavigator,
+        route: Vec<String>,
+        args: Vec<String>,
+    ) -> PyResult<()> {
+        let prediction = predict_goals(nav, route.clone(), args.clone(), &[MetricType::Plan])?;
+
+        println!("{:?}", prediction);
+        Ok(())
+    }
+
+    #[pyfunction]
     pub fn command(
         expr: String,
         nav: &mut PyNavigator,
@@ -1382,6 +1396,9 @@ pub mod interpreter_bindings {
             }
             Some(GOAL_TIMELINE_METRIC) => {
                 generate_full_timeline_report(nav, route.clone(), args)?;
+            }
+            Some(GOAL_PREDICTION) => {
+                get_goal_prediction(nav, route.clone(), args)?;
             }
             None => {
                 println!("noop [empty command]");

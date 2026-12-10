@@ -27,7 +27,7 @@ pub struct SignificanceBasedMetric {
 }
 
 #[pyclass(from_py_object)]
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum MetricType {
     Plan,
     Cautious,
@@ -267,4 +267,67 @@ pub fn calculate_full_route(
     }
 
     Ok(timeline)
+}
+
+pub fn predict_goals(
+    nav: &mut PyNavigator,
+    route: Vec<String>,
+    args: Vec<String>,
+    metric_types: &[MetricType],
+) -> PyResult<HashMap<(String, MetricType), f32>> {
+    let mut metrics: HashMap<(String, MetricType), f32> = HashMap::new();
+    let hypotheses: Vec<String> = nav
+        .nav
+        .atoms()
+        .filter(|a| a.starts_with("goal_achieved("))
+        .collect();
+
+    for metric_type in metric_types {
+        for hyp in hypotheses.iter() {
+            let hyp_route: Vec<String> = route.iter().cloned().chain([hyp.clone()]).collect();
+            let mut metric_value = 0.0;
+
+            match metric_type {
+                MetricType::Plan => {
+                    let result = calculate_plan_based_metric(nav, hyp_route, args.clone())?;
+
+                    for metric in result {
+                        metric_value = if metric.total_number_plan != 0 {
+                            metric.restricted_number_plans as f32 / metric.total_number_plan as f32
+                        } else {
+                            0.0
+                        };
+                    }
+                }
+                MetricType::Cautious => {
+                    let result = calculate_cautious_based_metric(nav, hyp_route)?;
+
+                    for metric in result {
+                        metric_value = if !metric.complete_cautious_cons.is_empty() {
+                            metric.restricted_cautious_cons.len() as f32
+                                / metric.complete_cautious_cons.len() as f32
+                        } else {
+                            0.0
+                        };
+                    }
+                }
+                MetricType::Significance => {
+                    let result = calculate_significance_based_metric(nav, hyp_route)?;
+
+                    for metric in result {
+                        metric_value = if !metric.complete_facets.is_empty() {
+                            metric.available_facets.len() as f32
+                                / metric.complete_facets.len() as f32
+                        } else {
+                            0.0
+                        };
+                    }
+                }
+            }
+
+            metrics.insert((hyp.to_string(), metric_type.clone()), metric_value);
+        }
+    }
+
+    Ok(metrics)
 }
