@@ -276,56 +276,45 @@ pub fn predict_goals(
     metric_types: &[MetricType],
 ) -> PyResult<HashMap<(String, MetricType), f32>> {
     let mut metrics: HashMap<(String, MetricType), f32> = HashMap::new();
-    let hypotheses: Vec<String> = nav
-        .nav
-        .atoms()
-        .filter(|a| a.starts_with("goal_achieved("))
-        .collect();
 
+    // Each calculate_* function already evaluates all hypotheses, each one combined with the
+    // route, so call it once per metric type with the plain route.
     for metric_type in metric_types {
-        for hyp in hypotheses.iter() {
-            let hyp_route: Vec<String> = route.iter().cloned().chain([hyp.clone()]).collect();
-            let mut metric_value = 0.0;
+        match metric_type {
+            MetricType::Plan => {
+                for metric in calculate_plan_based_metric(nav, route.clone(), args.clone())? {
+                    let metric_value = if metric.total_number_plan != 0 {
+                        metric.restricted_number_plans as f32 / metric.total_number_plan as f32
+                    } else {
+                        0.0
+                    };
 
-            match metric_type {
-                MetricType::Plan => {
-                    let result = calculate_plan_based_metric(nav, hyp_route, args.clone())?;
-
-                    for metric in result {
-                        metric_value = if metric.total_number_plan != 0 {
-                            metric.restricted_number_plans as f32 / metric.total_number_plan as f32
-                        } else {
-                            0.0
-                        };
-                    }
-                }
-                MetricType::Cautious => {
-                    let result = calculate_cautious_based_metric(nav, hyp_route)?;
-
-                    for metric in result {
-                        metric_value = if !metric.complete_cautious_cons.is_empty() {
-                            metric.restricted_cautious_cons.len() as f32
-                                / metric.complete_cautious_cons.len() as f32
-                        } else {
-                            0.0
-                        };
-                    }
-                }
-                MetricType::Significance => {
-                    let result = calculate_significance_based_metric(nav, hyp_route)?;
-
-                    for metric in result {
-                        metric_value = if !metric.complete_facets.is_empty() {
-                            metric.available_facets.len() as f32
-                                / metric.complete_facets.len() as f32
-                        } else {
-                            0.0
-                        };
-                    }
+                    metrics.insert((metric.hypothesis, *metric_type), metric_value);
                 }
             }
+            MetricType::Cautious => {
+                for metric in calculate_cautious_based_metric(nav, route.clone())? {
+                    let metric_value = if !metric.complete_cautious_cons.is_empty() {
+                        metric.restricted_cautious_cons.len() as f32
+                            / metric.complete_cautious_cons.len() as f32
+                    } else {
+                        0.0
+                    };
 
-            metrics.insert((hyp.to_string(), metric_type.clone()), metric_value);
+                    metrics.insert((metric.hypothesis, *metric_type), metric_value);
+                }
+            }
+            MetricType::Significance => {
+                for metric in calculate_significance_based_metric(nav, route.clone())? {
+                    let metric_value = if !metric.complete_facets.is_empty() {
+                        metric.available_facets.len() as f32 / metric.complete_facets.len() as f32
+                    } else {
+                        0.0
+                    };
+
+                    metrics.insert((metric.hypothesis, *metric_type), metric_value);
+                }
+            }
         }
     }
 
