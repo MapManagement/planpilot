@@ -7,6 +7,7 @@ pub mod interpreter_bindings {
     use crate::modes::Mode;
     use crate::recognition;
     use crate::recognition::MetricType;
+    use crate::recognition::RecognitionMetric;
     use crate::recognition::predict_goals;
     use crate::significance::Significance;
     use crate::wfc::parse_weighted_facets_from_file;
@@ -1216,9 +1217,36 @@ pub mod interpreter_bindings {
         route: Vec<String>,
         args: Vec<String>,
     ) -> PyResult<()> {
-        recognition::calculate_plan_based_metric(nav, route.clone(), args.clone())?;
-        recognition::calculate_cautious_based_metric(nav, route.clone())?;
-        recognition::calculate_significance_based_metric(nav, route.clone())?;
+        for m in recognition::retrieve_plan_based_metrics(nav, route.clone(), args.clone())? {
+            println!("Hypothesis: {:}", m.hypothesis);
+            println!("Non-restrictive solutions: {:}", m.total_number_plan);
+            println!("Current solutions: {:}", m.restricted_number_plans);
+            println!("Ratio: {:.3}\n", m.ratio());
+        }
+
+        for m in recognition::retrieve_cautious_based_metrics(nav, route.clone())? {
+            println!("Hypothesis: {:}", m.hypothesis);
+            println!("Route: {:?}", route);
+            println!(
+                "Total number of cautious consequences: {:}",
+                m.complete_cautious_cons.len()
+            );
+            println!(
+                "Cautious consequences hit by observations: {:}",
+                m.restricted_cautious_cons.len()
+            );
+            println!("Ratio: {:.3}\n", m.ratio());
+        }
+
+        for m in recognition::retrieve_significance_based_metrics(nav, route.clone())? {
+            println!("Hypothesis: {:}", m.hypothesis);
+            println!("Total number of facets: {:}", m.complete_facets.len());
+            println!(
+                "Current number of facets (possibly reduced by observations): {:}",
+                m.available_facets.len()
+            );
+            println!("Ratio: {:.3}\n", m.ratio());
+        }
 
         Ok(())
     }

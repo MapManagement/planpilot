@@ -1,9 +1,13 @@
 use std::collections::HashMap;
 
-use pyo3::{FromPyObject, PyResult, exceptions::PyRuntimeError, pyclass, pyfunction};
+use pyo3::{PyResult, exceptions::PyRuntimeError, pyclass, pyfunction};
 use savan::nav::facets::Facets;
 
 use crate::{cache, wrappers::wrappers_bindings::PyNavigator};
+
+pub trait RecognitionMetric {
+    fn ratio(&self) -> f32;
+}
 
 #[pyclass]
 pub struct PlanBasedMetric {
@@ -34,8 +38,38 @@ pub enum MetricType {
     Significance,
 }
 
+impl RecognitionMetric for PlanBasedMetric {
+    fn ratio(&self) -> f32 {
+        if self.total_number_plan != 0 {
+            self.restricted_number_plans as f32 / self.total_number_plan as f32
+        } else {
+            0.0
+        }
+    }
+}
+
+impl RecognitionMetric for CautiousBasedMetric {
+    fn ratio(&self) -> f32 {
+        if !self.complete_cautious_cons.is_empty() {
+            self.restricted_cautious_cons.len() as f32 / self.complete_cautious_cons.len() as f32
+        } else {
+            0.0
+        }
+    }
+}
+
+impl RecognitionMetric for SignificanceBasedMetric {
+    fn ratio(&self) -> f32 {
+        if !self.complete_facets.is_empty() {
+            self.available_facets.len() as f32 / self.complete_facets.len() as f32
+        } else {
+            0.0
+        }
+    }
+}
+
 #[pyfunction]
-pub fn calculate_plan_based_metric(
+pub fn retrieve_plan_based_metrics(
     nav: &mut PyNavigator,
     route: Vec<String>,
     args: Vec<String>,
@@ -72,26 +106,13 @@ pub fn calculate_plan_based_metric(
             )
             .map_err(|_| PyRuntimeError::new_err("enumerate_solutions_quietly failed"))?;
         hyp.restricted_number_plans = count as i32;
-
-        println!("Hypothesis: {:}", hyp.hypothesis);
-        println!("Non-restrictive solutions: {:}", hyp.total_number_plan);
-        println!("Current solutions: {:}", hyp.restricted_number_plans);
-
-        if hyp.total_number_plan != 0 {
-            println!(
-                "Ratio: {:.3}\n",
-                hyp.restricted_number_plans as f64 / hyp.total_number_plan as f64
-            );
-        } else {
-            println!("Ratio: {:.3}\n", 0);
-        }
     }
 
     Ok(hypotheses)
 }
 
 #[pyfunction]
-pub fn calculate_cautious_based_metric(
+pub fn retrieve_cautious_based_metrics(
     nav: &mut PyNavigator,
     route: Vec<String>,
 ) -> PyResult<Vec<CautiousBasedMetric>> {
@@ -120,42 +141,19 @@ pub fn calculate_cautious_based_metric(
     // Compare cautious consequences and cautious consequences hit by facets/observations per
     // hypothesis
     for hyp in hypotheses.iter_mut() {
-        println!("Hypothesis: {:}", hyp.hypothesis);
-        println!("Route: {:?}", route);
-
         hyp.restricted_cautious_cons = hyp
             .complete_cautious_cons
             .iter()
             .filter(|c| route.contains(c))
             .cloned()
             .collect();
-
-        let overlap_count = hyp.restricted_cautious_cons.len();
-
-        println!(
-            "Total number of cautious consequences: {:}",
-            hyp.complete_cautious_cons.len()
-        );
-        println!(
-            "Cautious consequences hit by observations: {:}",
-            overlap_count
-        );
-
-        if !hyp.complete_cautious_cons.is_empty() {
-            println!(
-                "Ratio: {:.3}\n",
-                overlap_count as f64 / hyp.complete_cautious_cons.len() as f64
-            );
-        } else {
-            println!("Ratio: {:.3}\n", 0);
-        }
     }
 
     Ok(hypotheses)
 }
 
 #[pyfunction]
-pub fn calculate_significance_based_metric(
+pub fn retrieve_significance_based_metrics(
     nav: &mut PyNavigator,
     route: Vec<String>,
 ) -> PyResult<Vec<SignificanceBasedMetric>> {
@@ -175,26 +173,11 @@ pub fn calculate_significance_based_metric(
 
         // Context: No facets activated for this hypothesis
         hyp.complete_facets = cache::facets(nav, &hyp_route, "facets by route failed")?;
-        let total_facet_count = hyp.complete_facets.len() as f32;
 
         // Context: Observations / activated facets
         let mut current_hyp_route = route.clone();
         current_hyp_route.push(hyp.hypothesis.to_string());
         hyp.available_facets = cache::facets(nav, &current_hyp_route, "facets by route failed")?;
-        let current_facet_count = hyp.available_facets.len() as f32;
-
-        println!("Hypothesis: {:}", hyp.hypothesis);
-        println!("Total number of facets: {:}", total_facet_count);
-        println!(
-            "Current number of facets (possibly reduced by observations): {:}",
-            current_facet_count
-        );
-
-        if total_facet_count == 0.0 {
-            println!("Ratio: {:.3}", 0);
-        } else {
-            println!("Ratio: {:.3}", current_facet_count / total_facet_count);
-        }
     }
 
     Ok(hypotheses)
@@ -215,7 +198,7 @@ pub fn calculate_full_route(
 
         match metric_type {
             MetricType::Plan => {
-                let result = calculate_plan_based_metric(nav, current_route, args.clone())?;
+                let result = retrieve_plan_based_metrics(nav, current_route, args.clone())?;
 
                 for metric in result {
                     let metric_value = if metric.total_number_plan != 0 {
@@ -231,7 +214,7 @@ pub fn calculate_full_route(
                 }
             }
             MetricType::Cautious => {
-                let result = calculate_cautious_based_metric(nav, current_route)?;
+                let result = retrieve_cautious_based_metrics(nav, current_route)?;
 
                 for metric in result {
                     let metric_value = if !metric.complete_cautious_cons.is_empty() {
@@ -248,7 +231,7 @@ pub fn calculate_full_route(
                 }
             }
             MetricType::Significance => {
-                let result = calculate_significance_based_metric(nav, current_route)?;
+                let result = retrieve_significance_based_metrics(nav, current_route)?;
 
                 for metric in result {
                     let metric_value = if !metric.complete_facets.is_empty() {
@@ -282,7 +265,7 @@ pub fn predict_goals(
     for metric_type in metric_types {
         match metric_type {
             MetricType::Plan => {
-                for metric in calculate_plan_based_metric(nav, route.clone(), args.clone())? {
+                for metric in retrieve_plan_based_metrics(nav, route.clone(), args.clone())? {
                     let metric_value = if metric.total_number_plan != 0 {
                         metric.restricted_number_plans as f32 / metric.total_number_plan as f32
                     } else {
@@ -293,7 +276,7 @@ pub fn predict_goals(
                 }
             }
             MetricType::Cautious => {
-                for metric in calculate_cautious_based_metric(nav, route.clone())? {
+                for metric in retrieve_cautious_based_metrics(nav, route.clone())? {
                     let metric_value = if !metric.complete_cautious_cons.is_empty() {
                         metric.restricted_cautious_cons.len() as f32
                             / metric.complete_cautious_cons.len() as f32
@@ -305,7 +288,7 @@ pub fn predict_goals(
                 }
             }
             MetricType::Significance => {
-                for metric in calculate_significance_based_metric(nav, route.clone())? {
+                for metric in retrieve_significance_based_metrics(nav, route.clone())? {
                     let metric_value = if !metric.complete_facets.is_empty() {
                         metric.available_facets.len() as f32 / metric.complete_facets.len() as f32
                     } else {
