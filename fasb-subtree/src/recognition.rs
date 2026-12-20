@@ -5,6 +5,8 @@ use savan::nav::facets::Facets;
 
 use crate::{cache, wrappers::wrappers_bindings::PyNavigator};
 
+const DEFAULT_PREDICTION_UNCERTAINTY: f32 = 0.05;
+
 pub trait RecognitionMetric {
     fn ratio(&self) -> f32;
 }
@@ -252,11 +254,13 @@ pub fn calculate_full_route(
     Ok(timeline)
 }
 
+// TODO: How to use multiple metric types for prediction?
 pub fn predict_goals(
     nav: &mut PyNavigator,
     route: Vec<String>,
     args: Vec<String>,
     metric_types: &[MetricType],
+    uncertainty: Option<f32>,
 ) -> PyResult<HashMap<(String, MetricType), f32>> {
     let mut metrics: HashMap<(String, MetricType), f32> = HashMap::new();
 
@@ -266,34 +270,21 @@ pub fn predict_goals(
         match metric_type {
             MetricType::Plan => {
                 for metric in retrieve_plan_based_metrics(nav, route.clone(), args.clone())? {
-                    let metric_value = if metric.total_number_plan != 0 {
-                        metric.restricted_number_plans as f32 / metric.total_number_plan as f32
-                    } else {
-                        0.0
-                    };
+                    let metric_value = metric.ratio();
 
                     metrics.insert((metric.hypothesis, *metric_type), metric_value);
                 }
             }
             MetricType::Cautious => {
                 for metric in retrieve_cautious_based_metrics(nav, route.clone())? {
-                    let metric_value = if !metric.complete_cautious_cons.is_empty() {
-                        metric.restricted_cautious_cons.len() as f32
-                            / metric.complete_cautious_cons.len() as f32
-                    } else {
-                        0.0
-                    };
+                    let metric_value = metric.ratio();
 
                     metrics.insert((metric.hypothesis, *metric_type), metric_value);
                 }
             }
             MetricType::Significance => {
                 for metric in retrieve_significance_based_metrics(nav, route.clone())? {
-                    let metric_value = if !metric.complete_facets.is_empty() {
-                        metric.available_facets.len() as f32 / metric.complete_facets.len() as f32
-                    } else {
-                        0.0
-                    };
+                    let metric_value = metric.ratio();
 
                     metrics.insert((metric.hypothesis, *metric_type), metric_value);
                 }
@@ -301,5 +292,16 @@ pub fn predict_goals(
         }
     }
 
-    Ok(metrics)
+    let uncertainty = uncertainty.unwrap_or(DEFAULT_PREDICTION_UNCERTAINTY);
+
+    let mut predicted_goals: HashMap<(String, MetricType), f32> = HashMap::new();
+    let best_value = metrics.values().copied().fold(0.0_f32, f32::max);
+
+    for ((hyp, metric_type), value) in metrics.iter() {
+        if *value >= best_value - uncertainty {
+            predicted_goals.insert((hyp.clone(), *metric_type), *value);
+        }
+    }
+
+    Ok(predicted_goals)
 }

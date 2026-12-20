@@ -1218,6 +1218,10 @@ pub mod interpreter_bindings {
         args: Vec<String>,
     ) -> PyResult<()> {
         for m in recognition::retrieve_plan_based_metrics(nav, route.clone(), args.clone())? {
+            if m.ratio() == 0.0 {
+                continue;
+            }
+
             println!("Hypothesis: {:}", m.hypothesis);
             println!("Non-restrictive solutions: {:}", m.total_number_plan);
             println!("Current solutions: {:}", m.restricted_number_plans);
@@ -1225,6 +1229,10 @@ pub mod interpreter_bindings {
         }
 
         for m in recognition::retrieve_cautious_based_metrics(nav, route.clone())? {
+            if m.ratio() == 0.0 {
+                continue;
+            }
+
             println!("Hypothesis: {:}", m.hypothesis);
             println!("Route: {:?}", route);
             println!(
@@ -1239,6 +1247,10 @@ pub mod interpreter_bindings {
         }
 
         for m in recognition::retrieve_significance_based_metrics(nav, route.clone())? {
+            if m.ratio() == 0.0 {
+                continue;
+            }
+
             println!("Hypothesis: {:}", m.hypothesis);
             println!("Total number of facets: {:}", m.complete_facets.len());
             println!(
@@ -1275,7 +1287,13 @@ pub mod interpreter_bindings {
         route: Vec<String>,
         args: Vec<String>,
     ) -> PyResult<()> {
-        let prediction = predict_goals(nav, route.clone(), args.clone(), &[MetricType::Plan])?;
+        let prediction = predict_goals(
+            nav,
+            route.clone(),
+            args.clone(),
+            &[MetricType::Plan],
+            Option::None,
+        )?;
 
         println!("{:?}", prediction);
         Ok(())
