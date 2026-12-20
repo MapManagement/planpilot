@@ -23,6 +23,7 @@ pub struct CautiousBasedMetric {
     pub hypothesis: String,
     pub complete_cautious_cons: Vec<String>,
     pub restricted_cautious_cons: Vec<String>,
+    pub reachable: bool,
 }
 
 #[pyclass]
@@ -117,6 +118,7 @@ pub fn retrieve_plan_based_metrics(
 pub fn retrieve_cautious_based_metrics(
     nav: &mut PyNavigator,
     route: Vec<String>,
+    args: Vec<String>,
 ) -> PyResult<Vec<CautiousBasedMetric>> {
     // Key: hypothesis name; Value: all cautious consequences for that hypothesis
     let mut hypotheses: Vec<CautiousBasedMetric> = nav
@@ -127,6 +129,7 @@ pub fn retrieve_cautious_based_metrics(
             hypothesis: hyp,
             complete_cautious_cons: vec![],
             restricted_cautious_cons: vec![],
+            reachable: true,
         })
         .collect();
 
@@ -149,6 +152,18 @@ pub fn retrieve_cautious_based_metrics(
             .filter(|c| route.contains(c))
             .cloned()
             .collect();
+
+        let count = nav
+            .nav
+            .enumerate_solutions_quietly(
+                None,
+                route.iter().chain(args.iter()).chain([&hyp.hypothesis]),
+            )
+            .map_err(|_| PyRuntimeError::new_err("enumerate_solutions_quietly failed"))?;
+
+        if count == 0 {
+            hyp.reachable = false;
+        }
     }
 
     Ok(hypotheses)
@@ -216,7 +231,7 @@ pub fn calculate_full_route(
                 }
             }
             MetricType::Cautious => {
-                let result = retrieve_cautious_based_metrics(nav, current_route)?;
+                let result = retrieve_cautious_based_metrics(nav, current_route, args.clone())?;
 
                 for metric in result {
                     let metric_value = if !metric.complete_cautious_cons.is_empty() {
@@ -276,7 +291,7 @@ pub fn predict_goals(
                 }
             }
             MetricType::Cautious => {
-                for metric in retrieve_cautious_based_metrics(nav, route.clone())? {
+                for metric in retrieve_cautious_based_metrics(nav, route.clone(), args.clone())? {
                     let metric_value = metric.ratio();
 
                     metrics.insert((metric.hypothesis, *metric_type), metric_value);

@@ -1228,8 +1228,8 @@ pub mod interpreter_bindings {
             println!("Ratio: {:.3}\n", m.ratio());
         }
 
-        for m in recognition::retrieve_cautious_based_metrics(nav, route.clone())? {
-            if m.ratio() == 0.0 {
+        for m in recognition::retrieve_cautious_based_metrics(nav, route.clone(), args.clone())? {
+            if m.ratio() == 0.0 || !m.reachable {
                 continue;
             }
 
