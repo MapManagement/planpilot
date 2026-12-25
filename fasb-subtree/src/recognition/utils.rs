@@ -1,75 +1,18 @@
 use std::collections::HashMap;
 
-use pyo3::{PyResult, exceptions::PyRuntimeError, pyclass, pyfunction};
+use pyo3::{PyResult, exceptions::PyRuntimeError, pyfunction};
 use savan::nav::facets::Facets;
 
-use crate::{cache, wrappers::wrappers_bindings::PyNavigator};
+use crate::{
+    cache,
+    recognition::metrics::{
+        CautiousBasedMetric, MetricType, PlanBasedMetric, RecognitionMetric,
+        SignificanceBasedMetric,
+    },
+    wrappers::wrappers_bindings::PyNavigator,
+};
 
 const DEFAULT_PREDICTION_UNCERTAINTY: f32 = 0.05;
-
-pub trait RecognitionMetric {
-    fn ratio(&self) -> f32;
-}
-
-#[pyclass]
-pub struct PlanBasedMetric {
-    pub hypothesis: String,
-    pub total_number_plan: i32,
-    pub restricted_number_plans: i32,
-}
-
-#[pyclass]
-pub struct CautiousBasedMetric {
-    pub hypothesis: String,
-    pub complete_cautious_cons: Vec<String>,
-    pub restricted_cautious_cons: Vec<String>,
-    pub reachable: bool,
-}
-
-#[pyclass]
-pub struct SignificanceBasedMetric {
-    pub hypothesis: String,
-    pub complete_facets: Vec<String>,
-    pub available_facets: Vec<String>,
-}
-
-#[pyclass(from_py_object)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum MetricType {
-    Plan,
-    Cautious,
-    Significance,
-}
-
-impl RecognitionMetric for PlanBasedMetric {
-    fn ratio(&self) -> f32 {
-        if self.total_number_plan != 0 {
-            self.restricted_number_plans as f32 / self.total_number_plan as f32
-        } else {
-            0.0
-        }
-    }
-}
-
-impl RecognitionMetric for CautiousBasedMetric {
-    fn ratio(&self) -> f32 {
-        if !self.complete_cautious_cons.is_empty() {
-            self.restricted_cautious_cons.len() as f32 / self.complete_cautious_cons.len() as f32
-        } else {
-            0.0
-        }
-    }
-}
-
-impl RecognitionMetric for SignificanceBasedMetric {
-    fn ratio(&self) -> f32 {
-        if !self.complete_facets.is_empty() {
-            self.available_facets.len() as f32 / self.complete_facets.len() as f32
-        } else {
-            0.0
-        }
-    }
-}
 
 #[pyfunction]
 pub fn retrieve_plan_based_metrics(

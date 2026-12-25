@@ -6,9 +6,13 @@ pub mod interpreter_bindings {
     use crate::is_facet;
     use crate::modes::Mode;
     use crate::recognition;
-    use crate::recognition::MetricType;
-    use crate::recognition::RecognitionMetric;
-    use crate::recognition::predict_goals;
+    use crate::recognition::metrics::MetricType;
+    use crate::recognition::metrics::RecognitionMetric;
+    use crate::recognition::utils::calculate_full_route;
+    use crate::recognition::utils::predict_goals;
+    use crate::recognition::utils::retrieve_cautious_based_metrics;
+    use crate::recognition::utils::retrieve_plan_based_metrics;
+    use crate::recognition::utils::retrieve_significance_based_metrics;
     use crate::significance::Significance;
     use crate::wfc::parse_weighted_facets_from_file;
     use crate::wfc::weighted_facet_count;
@@ -1217,7 +1221,7 @@ pub mod interpreter_bindings {
         route: Vec<String>,
         args: Vec<String>,
     ) -> PyResult<()> {
-        for m in recognition::retrieve_plan_based_metrics(nav, route.clone(), args.clone())? {
+        for m in retrieve_plan_based_metrics(nav, route.clone(), args.clone())? {
             if m.ratio() == 0.0 {
                 continue;
             }
@@ -1228,7 +1232,7 @@ pub mod interpreter_bindings {
             println!("Ratio: {:.3}\n", m.ratio());
         }
 
-        for m in recognition::retrieve_cautious_based_metrics(nav, route.clone(), args.clone())? {
+        for m in retrieve_cautious_based_metrics(nav, route.clone(), args.clone())? {
             if m.ratio() == 0.0 || !m.reachable {
                 continue;
             }
@@ -1246,7 +1250,7 @@ pub mod interpreter_bindings {
             println!("Ratio: {:.3}\n", m.ratio());
         }
 
-        for m in recognition::retrieve_significance_based_metrics(nav, route.clone())? {
+        for m in retrieve_significance_based_metrics(nav, route.clone())? {
             if m.ratio() == 0.0 {
                 continue;
             }
@@ -1269,11 +1273,11 @@ pub mod interpreter_bindings {
         route: Vec<String>,
         args: Vec<String>,
     ) -> PyResult<()> {
-        let timeline = recognition::calculate_full_route(
+        let timeline = calculate_full_route(
             nav,
             route,
             args,
-            recognition::MetricType::Significance,
+            recognition::metrics::MetricType::Significance,
         )?;
 
         println!("{:?}", timeline);
