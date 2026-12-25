@@ -250,12 +250,13 @@ pub fn calculate_full_route(
                 let result = retrieve_cautious_based_metrics(nav, current_route, args.clone())?;
 
                 for metric in result {
-                    let metric_value = if !metric.complete_cautious_cons.is_empty() {
-                        metric.restricted_cautious_cons.len() as f32
-                            / metric.complete_cautious_cons.len() as f32
-                    } else {
-                        0.0
-                    };
+                    let metric_value =
+                        if !metric.complete_cautious_cons.is_empty() && metric.reachable {
+                            metric.restricted_cautious_cons.len() as f32
+                                / metric.complete_cautious_cons.len() as f32
+                        } else {
+                            0.0
+                        };
 
                     timeline
                         .entry(metric.hypothesis)
@@ -308,6 +309,10 @@ pub fn predict_goals(
             }
             MetricType::Cautious => {
                 for metric in retrieve_cautious_based_metrics(nav, route.clone(), args.clone())? {
+                    if !metric.reachable {
+                        continue;
+                    }
+
                     let metric_value = metric.ratio();
 
                     metrics.insert((metric.hypothesis, *metric_type), metric_value);
