@@ -145,6 +145,7 @@ pub fn retrieve_cautious_based_metrics(
             .map(|s| s.to_string())
             .filter(|s| s.starts_with("occurs_sometime("))
             .collect();
+
         hyp.complete_cautious_cons = names;
     }
 
@@ -231,14 +232,8 @@ pub fn calculate_full_route(
 
         match metric_type {
             MetricType::Plan => {
-                let result = retrieve_plan_based_metrics(nav, current_route, args.clone())?;
-
-                for metric in result {
-                    let metric_value = if metric.total_number_plan != 0 {
-                        metric.restricted_number_plans as f32 / metric.total_number_plan as f32
-                    } else {
-                        0.0
-                    };
+                for metric in retrieve_plan_based_metrics(nav, current_route, args.clone())? {
+                    let metric_value = metric.ratio();
 
                     timeline
                         .entry(metric.hypothesis)
@@ -247,16 +242,12 @@ pub fn calculate_full_route(
                 }
             }
             MetricType::Cautious => {
-                let result = retrieve_cautious_based_metrics(nav, current_route, args.clone())?;
-
-                for metric in result {
-                    let metric_value =
-                        if !metric.complete_cautious_cons.is_empty() && metric.reachable {
-                            metric.restricted_cautious_cons.len() as f32
-                                / metric.complete_cautious_cons.len() as f32
-                        } else {
-                            0.0
-                        };
+                for metric in retrieve_cautious_based_metrics(nav, current_route, args.clone())? {
+                    let metric_value = if metric.reachable {
+                        metric.ratio()
+                    } else {
+                        0.0
+                    };
 
                     timeline
                         .entry(metric.hypothesis)
@@ -265,14 +256,8 @@ pub fn calculate_full_route(
                 }
             }
             MetricType::Significance => {
-                let result = retrieve_significance_based_metrics(nav, current_route)?;
-
-                for metric in result {
-                    let metric_value = if !metric.complete_facets.is_empty() {
-                        metric.available_facets.len() as f32 / metric.complete_facets.len() as f32
-                    } else {
-                        0.0
-                    };
+                for metric in retrieve_significance_based_metrics(nav, current_route)? {
+                    let metric_value = metric.ratio();
 
                     timeline
                         .entry(metric.hypothesis)
