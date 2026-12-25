@@ -140,20 +140,12 @@ pub fn retrieve_cautious_based_metrics(
             .cautious_consequences([hyp.hypothesis.as_str()].into_iter())
             .ok_or(PyRuntimeError::new_err("cautious_consequences failed"))?;
 
-        let unfiltered_names: Vec<String> = consequences.iter().map(|s| s.to_string()).collect();
-
-        println!("Unfiltered: {}", hyp.hypothesis);
-        println!("{:?}", unfiltered_names);
-
         let names: Vec<String> = consequences
             .iter()
             .map(|s| s.to_string())
             .filter(|s| s.starts_with("occurs_sometime("))
             .collect();
-        hyp.complete_cautious_cons = names.clone();
-
-        println!("Filtered: {}", hyp.hypothesis);
-        println!("{:?}", names);
+        hyp.complete_cautious_cons = names;
     }
 
     // Compare cautious consequences and cautious consequences hit by facets/observations per
