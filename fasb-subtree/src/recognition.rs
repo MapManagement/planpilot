@@ -139,8 +139,21 @@ pub fn retrieve_cautious_based_metrics(
             .nav
             .cautious_consequences([hyp.hypothesis.as_str()].into_iter())
             .ok_or(PyRuntimeError::new_err("cautious_consequences failed"))?;
-        let names: Vec<String> = consequences.iter().map(|s| s.to_string()).collect();
-        hyp.complete_cautious_cons = names;
+
+        let unfiltered_names: Vec<String> = consequences.iter().map(|s| s.to_string()).collect();
+
+        println!("Unfiltered: {}", hyp.hypothesis);
+        println!("{:?}", unfiltered_names);
+
+        let names: Vec<String> = consequences
+            .iter()
+            .map(|s| s.to_string())
+            .filter(|s| s.starts_with("occurs_sometime("))
+            .collect();
+        hyp.complete_cautious_cons = names.clone();
+
+        println!("Filtered: {}", hyp.hypothesis);
+        println!("{:?}", names);
     }
 
     // Compare cautious consequences and cautious consequences hit by facets/observations per
@@ -149,7 +162,7 @@ pub fn retrieve_cautious_based_metrics(
         hyp.restricted_cautious_cons = hyp
             .complete_cautious_cons
             .iter()
-            .filter(|c| route.contains(c))
+            .filter(|c| route.iter().any(|o| as_sometime(o) == **c))
             .cloned()
             .collect();
 
@@ -167,6 +180,17 @@ pub fn retrieve_cautious_based_metrics(
     }
 
     Ok(hypotheses)
+}
+
+// Needed for conversion from occurs(A, T) to occurs_sometime(A)
+fn as_sometime(observation: &str) -> String {
+    match observation
+        .strip_prefix("occurs(")
+        .and_then(|rest| rest.rsplit_once(','))
+    {
+        Some((action, _time)) => format!("occurs_sometime({action})"),
+        None => observation.to_string(),
+    }
 }
 
 #[pyfunction]
