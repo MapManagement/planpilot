@@ -136,7 +136,7 @@ pub fn retrieve_uniqueness_based_metrics(
         landmarks
             .iter()
             .map(|l| 1.0 / occurrences[l.as_str()] as f32)
-            .sum()
+            .fold(0.0, |total, w| total + w)
     };
 
     let uniqueness_metric = cautious

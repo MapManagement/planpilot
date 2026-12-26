@@ -175,6 +175,9 @@ pub(crate) fn manual() {
         "control optimized paths                                                                        ->  {OPTIMIZATION} {{{CONTROL_ON},{CONTROL_OFF},{CONTROL_STATUS}}}"
     );
     println!(
+        "goal likeliness for metrics=[plan, cautious, uniqueness, significance]                        ->  {GOAL_PROBABILITY} metrics"
+    );
+    println!(
         "quit                                                                                          ->  {QUIT}"
     );
     //println!("see documentation for more details");

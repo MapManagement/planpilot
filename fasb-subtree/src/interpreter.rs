@@ -1,5 +1,7 @@
 #[pyo3::pymodule]
 pub mod interpreter_bindings {
+    use std::collections::HashMap;
+
     use crate::cache;
     use crate::config::GOAL_PREDICTION;
     use crate::config::*;
@@ -1222,58 +1224,86 @@ pub mod interpreter_bindings {
         route: Vec<String>,
         args: Vec<String>,
     ) -> PyResult<()> {
-        for m in retrieve_plan_based_metrics(nav, route.clone(), args.clone())? {
-            if m.ratio() == 0.0 {
-                continue;
-            }
+        let mut selected: Vec<MetricType> = vec![];
 
-            println!("Hypothesis: {:}", m.hypothesis);
-            println!("Non-restrictive solutions: {:}", m.total_number_plan);
-            println!("Current solutions: {:}", m.restricted_number_plans);
-            println!("Ratio: {:.3}\n", m.ratio());
+        for name in &args {
+            match name.parse::<MetricType>() {
+                Ok(metric_type) if !selected.contains(&metric_type) => selected.push(metric_type),
+                Ok(_) => {}
+                Err(error) => {
+                    println!("{error}");
+                    selected.clear();
+                    break;
+                }
+            }
         }
 
-        for m in retrieve_cautious_based_metrics(nav, route.clone(), args.clone())? {
-            if m.ratio() == 0.0 || !m.reachable {
-                continue;
-            }
-
-            println!("Hypothesis: {:}", m.hypothesis);
-            println!("Route: {:?}", route);
-            println!(
-                "Total number of cautious consequences: {:}",
-                m.complete_cautious_cons.len()
-            );
-            println!(
-                "Cautious consequences hit by observations: {:}",
-                m.restricted_cautious_cons.len()
-            );
-            println!("Ratio: {:.3}\n", m.ratio());
+        if selected.is_empty() {
+            println!("usage: {GOAL_PROBABILITY} {{plan,cautious,uniqueness,significance}}+");
+            return Ok(());
         }
 
-        for m in retrieve_uniqueness_based_metrics(nav, route.clone(), args.clone())? {
-            if m.ratio() == 0.0 || !m.reachable {
-                continue;
-            }
+        // Key: hypothesis name; Value: ratio and output line of each selected metric
+        let mut report: HashMap<String, Vec<(f32, String)>> = HashMap::new();
 
-            println!("Hypothesis: {:}", m.hypothesis);
-            println!("Total landmark weight: {:.3}", m.total_weight);
-            println!("Achieved landmark weight: {:.3}", m.achieved_weight);
-            println!("Uniqueness ratio: {:.3}\n", m.ratio());
+        for metric_type in selected {
+            match metric_type {
+                MetricType::Plan => {
+                    for m in retrieve_plan_based_metrics(nav, route.clone(), vec![])? {
+                        let ratio = m.ratio();
+                        let line = format!(
+                            "plan          {ratio:.3}  ({} of {} plans)",
+                            m.restricted_number_plans, m.total_number_plan
+                        );
+                        report.entry(m.hypothesis).or_default().push((ratio, line));
+                    }
+                }
+                MetricType::Cautious => {
+                    for m in retrieve_cautious_based_metrics(nav, route.clone(), vec![])? {
+                        let ratio = if m.reachable { m.ratio() } else { 0.0 };
+                        let line = format!(
+                            "cautious      {ratio:.3}  ({} of {} landmarks)",
+                            m.restricted_cautious_cons.len(),
+                            m.complete_cautious_cons.len()
+                        );
+                        report.entry(m.hypothesis).or_default().push((ratio, line));
+                    }
+                }
+                MetricType::Uniqueness => {
+                    for m in retrieve_uniqueness_based_metrics(nav, route.clone(), vec![])? {
+                        let ratio = if m.reachable { m.ratio() } else { 0.0 };
+                        let line = format!(
+                            "uniqueness    {ratio:.3}  (weight {:.3} of {:.3})",
+                            m.achieved_weight, m.total_weight
+                        );
+                        report.entry(m.hypothesis).or_default().push((ratio, line));
+                    }
+                }
+                MetricType::Significance => {
+                    for m in retrieve_significance_based_metrics(nav, route.clone())? {
+                        let ratio = m.ratio();
+                        let line = format!(
+                            "significance  {ratio:.3}  ({} of {} facets)",
+                            m.available_facets.len(),
+                            m.complete_facets.len()
+                        );
+                        report.entry(m.hypothesis).or_default().push((ratio, line));
+                    }
+                }
+            }
         }
 
-        for m in retrieve_significance_based_metrics(nav, route.clone())? {
-            if m.ratio() == 0.0 {
+        // Skip hypotheses for which every selected metric is zero / fully neglectable
+        for (hypothesis, metrics) in report {
+            if metrics.iter().all(|(ratio, _)| *ratio == 0.0) {
                 continue;
             }
 
-            println!("Hypothesis: {:}", m.hypothesis);
-            println!("Total number of facets: {:}", m.complete_facets.len());
-            println!(
-                "Current number of facets (possibly reduced by observations): {:}",
-                m.available_facets.len()
-            );
-            println!("Ratio: {:.3}\n", m.ratio());
+            println!("{hypothesis}");
+            for (_, line) in metrics {
+                println!("  {line}");
+            }
+            println!();
         }
 
         Ok(())

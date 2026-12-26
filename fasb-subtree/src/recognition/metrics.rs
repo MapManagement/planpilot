@@ -43,6 +43,20 @@ pub enum MetricType {
     Uniqueness,
 }
 
+impl std::str::FromStr for MetricType {
+    type Err = String;
+
+    fn from_str(name: &str) -> Result<Self, Self::Err> {
+        match name {
+            "plan" => Ok(Self::Plan),
+            "cautious" => Ok(Self::Cautious),
+            "uniqueness" => Ok(Self::Uniqueness),
+            "significance" => Ok(Self::Significance),
+            _ => Err(format!("unknown metric '{name}'")),
+        }
+    }
+}
+
 impl RecognitionMetric for PlanBasedMetric {
     fn ratio(&self) -> f32 {
         if self.total_number_plan != 0 {
