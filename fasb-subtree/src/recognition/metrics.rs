@@ -57,6 +57,18 @@ impl std::str::FromStr for MetricType {
     }
 }
 
+impl std::fmt::Display for MetricType {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let name = match self {
+            Self::Plan => "plan",
+            Self::Cautious => "cautious",
+            Self::Uniqueness => "uniqueness",
+            Self::Significance => "significance",
+        };
+        f.pad(name)
+    }
+}
+
 impl RecognitionMetric for PlanBasedMetric {
     fn ratio(&self) -> f32 {
         if self.total_number_plan != 0 {

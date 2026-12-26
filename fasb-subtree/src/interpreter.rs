@@ -1218,15 +1218,10 @@ pub mod interpreter_bindings {
         Ok(())
     }
 
-    #[pyfunction]
-    pub fn calculate_goal_probability(
-        nav: &mut PyNavigator,
-        route: Vec<String>,
-        args: Vec<String>,
-    ) -> PyResult<()> {
+    fn parse_metric_types(command: &str, args: &[String]) -> Option<Vec<MetricType>> {
         let mut selected: Vec<MetricType> = vec![];
 
-        for name in &args {
+        for name in args {
             match name.parse::<MetricType>() {
                 Ok(metric_type) if !selected.contains(&metric_type) => selected.push(metric_type),
                 Ok(_) => {}
@@ -1239,9 +1234,22 @@ pub mod interpreter_bindings {
         }
 
         if selected.is_empty() {
-            println!("usage: {GOAL_PROBABILITY} {{plan,cautious,uniqueness,significance}}+");
-            return Ok(());
+            println!("usage: {command} {{plan,cautious,uniqueness,significance}}+");
+            return None;
         }
+
+        Some(selected)
+    }
+
+    #[pyfunction]
+    pub fn calculate_goal_probability(
+        nav: &mut PyNavigator,
+        route: Vec<String>,
+        args: Vec<String>,
+    ) -> PyResult<()> {
+        let Some(selected) = parse_metric_types(GOAL_PROBABILITY, &args) else {
+            return Ok(());
+        };
 
         // Key: hypothesis name; Value: ratio and output line of each selected metric
         let mut report: HashMap<String, Vec<(f32, String)>> = HashMap::new();
@@ -1333,15 +1341,37 @@ pub mod interpreter_bindings {
         route: Vec<String>,
         args: Vec<String>,
     ) -> PyResult<()> {
-        let prediction = predict_goals(
-            nav,
-            route.clone(),
-            args.clone(),
-            &[MetricType::Plan],
-            Option::None,
-        )?;
+        let Some(selected) = parse_metric_types(GOAL_PREDICTION, &args) else {
+            return Ok(());
+        };
 
-        println!("{:?}", prediction);
+        let prediction = predict_goals(nav, route, vec![], &selected, None)?;
+
+        if prediction.is_empty() {
+            println!("no goal predicted");
+            return Ok(());
+        }
+
+        // Key: hypothesis name; Value: output lines of the metrics which predict the hypothesis
+        let mut report: HashMap<&str, Vec<String>> = HashMap::new();
+
+        for metric_type in &selected {
+            for ((hypothesis, predicted_by), ratio) in &prediction {
+                if predicted_by == metric_type {
+                    let line = format!("{metric_type:<12}  {ratio:.3}");
+                    report.entry(hypothesis).or_default().push(line);
+                }
+            }
+        }
+
+        for (hypothesis, lines) in report {
+            println!("{hypothesis}");
+            for line in lines {
+                println!("  {line}");
+            }
+            println!();
+        }
+
         Ok(())
     }
 

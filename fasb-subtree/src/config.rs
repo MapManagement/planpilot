@@ -178,6 +178,9 @@ pub(crate) fn manual() {
         "goal likeliness for metrics=[plan, cautious, uniqueness, significance]                        ->  {GOAL_PROBABILITY} metrics"
     );
     println!(
+        "goal prediction for metrics=[plan, cautious, uniqueness, significance]                        ->  {GOAL_PREDICTION} metrics"
+    );
+    println!(
         "quit                                                                                          ->  {QUIT}"
     );
     //println!("see documentation for more details");

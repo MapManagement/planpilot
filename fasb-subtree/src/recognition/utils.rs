@@ -262,7 +262,6 @@ pub fn calculate_full_route(
     Ok(timeline)
 }
 
-// TODO: How to use multiple metric types for prediction?
 pub fn predict_goals(
     nav: &mut PyNavigator,
     route: Vec<String>,
@@ -318,11 +317,17 @@ pub fn predict_goals(
     let uncertainty = uncertainty.unwrap_or(DEFAULT_PREDICTION_UNCERTAINTY);
 
     let mut predicted_goals: HashMap<(String, MetricType), f32> = HashMap::new();
-    let best_value = metrics.values().copied().fold(0.0_f32, f32::max);
 
-    for ((hyp, metric_type), value) in metrics.iter() {
-        if *value >= best_value - uncertainty {
-            predicted_goals.insert((hyp.clone(), *metric_type), *value);
+    // Get best values per chosen metric type
+    for metric_type in metric_types {
+        let values = metrics.iter().filter(|((_, m), _)| m == metric_type);
+        let best_value = values.clone().map(|(_, v)| *v).fold(0.0_f32, f32::max);
+
+        for (key, value) in values {
+            // Leave out hypotheses with zero value score
+            if *value > 0.0 && *value >= best_value - uncertainty {
+                predicted_goals.insert(key.clone(), *value);
+            }
         }
     }
 
