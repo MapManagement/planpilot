@@ -7,7 +7,7 @@ use crate::{
     cache,
     recognition::metrics::{
         CautiousBasedMetric, MetricType, PlanBasedMetric, RecognitionMetric,
-        SignificanceBasedMetric,
+        SignificanceBasedMetric, UniquenessBasedMetric,
     },
     wrappers::wrappers_bindings::PyNavigator,
 };
@@ -118,6 +118,40 @@ pub fn retrieve_cautious_based_metrics(
     Ok(hypotheses)
 }
 
+#[pyfunction]
+pub fn retrieve_uniqueness_based_metrics(
+    nav: &mut PyNavigator,
+    route: Vec<String>,
+    args: Vec<String>,
+) -> PyResult<Vec<UniquenessBasedMetric>> {
+    let cautious = retrieve_cautious_based_metrics(nav, route, args)?;
+
+    // Key: landmark; Value: number of hypotheses that share this landmark
+    let mut occurrences: HashMap<&str, u32> = HashMap::new();
+    for landmark in cautious.iter().flat_map(|m| &m.complete_cautious_cons) {
+        *occurrences.entry(landmark.as_str()).or_default() += 1;
+    }
+
+    let weight = |landmarks: &[String]| -> f32 {
+        landmarks
+            .iter()
+            .map(|l| 1.0 / occurrences[l.as_str()] as f32)
+            .sum()
+    };
+
+    let uniqueness_metric = cautious
+        .iter()
+        .map(|m| UniquenessBasedMetric {
+            hypothesis: m.hypothesis.clone(),
+            total_weight: weight(&m.complete_cautious_cons),
+            achieved_weight: weight(&m.restricted_cautious_cons),
+            reachable: m.reachable,
+        })
+        .collect();
+
+    Ok(uniqueness_metric)
+}
+
 // Needed for conversion from occurs(A, T) to occurs_sometime(A)
 fn as_sometime(observation: &str) -> String {
     match observation
@@ -198,6 +232,20 @@ pub fn calculate_full_route(
                         .push((current_facet.clone(), metric_value));
                 }
             }
+            MetricType::Uniqueness => {
+                for metric in retrieve_uniqueness_based_metrics(nav, current_route, args.clone())? {
+                    let metric_value = if metric.reachable {
+                        metric.ratio()
+                    } else {
+                        0.0
+                    };
+
+                    timeline
+                        .entry(metric.hypothesis)
+                        .or_default()
+                        .push((current_facet.clone(), metric_value));
+                }
+            }
             MetricType::Significance => {
                 for metric in retrieve_significance_based_metrics(nav, current_route)? {
                     let metric_value = metric.ratio();
@@ -237,6 +285,17 @@ pub fn predict_goals(
             }
             MetricType::Cautious => {
                 for metric in retrieve_cautious_based_metrics(nav, route.clone(), args.clone())? {
+                    if !metric.reachable {
+                        continue;
+                    }
+
+                    let metric_value = metric.ratio();
+
+                    metrics.insert((metric.hypothesis, *metric_type), metric_value);
+                }
+            }
+            MetricType::Uniqueness => {
+                for metric in retrieve_uniqueness_based_metrics(nav, route.clone(), args.clone())? {
                     if !metric.reachable {
                         continue;
                     }

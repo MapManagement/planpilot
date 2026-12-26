@@ -13,6 +13,7 @@ pub mod interpreter_bindings {
     use crate::recognition::utils::retrieve_cautious_based_metrics;
     use crate::recognition::utils::retrieve_plan_based_metrics;
     use crate::recognition::utils::retrieve_significance_based_metrics;
+    use crate::recognition::utils::retrieve_uniqueness_based_metrics;
     use crate::significance::Significance;
     use crate::wfc::parse_weighted_facets_from_file;
     use crate::wfc::weighted_facet_count;
@@ -1248,6 +1249,17 @@ pub mod interpreter_bindings {
                 m.restricted_cautious_cons.len()
             );
             println!("Ratio: {:.3}\n", m.ratio());
+        }
+
+        for m in retrieve_uniqueness_based_metrics(nav, route.clone(), args.clone())? {
+            if m.ratio() == 0.0 || !m.reachable {
+                continue;
+            }
+
+            println!("Hypothesis: {:}", m.hypothesis);
+            println!("Total landmark weight: {:.3}", m.total_weight);
+            println!("Achieved landmark weight: {:.3}", m.achieved_weight);
+            println!("Uniqueness ratio: {:.3}\n", m.ratio());
         }
 
         for m in retrieve_significance_based_metrics(nav, route.clone())? {

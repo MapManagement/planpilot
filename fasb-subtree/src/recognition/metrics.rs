@@ -20,6 +20,14 @@ pub struct CautiousBasedMetric {
 }
 
 #[pyclass]
+pub struct UniquenessBasedMetric {
+    pub hypothesis: String,
+    pub total_weight: f32,
+    pub achieved_weight: f32,
+    pub reachable: bool,
+}
+
+#[pyclass]
 pub struct SignificanceBasedMetric {
     pub hypothesis: String,
     pub complete_facets: Vec<String>,
@@ -32,6 +40,7 @@ pub enum MetricType {
     Plan,
     Cautious,
     Significance,
+    Uniqueness,
 }
 
 impl RecognitionMetric for PlanBasedMetric {
@@ -48,6 +57,18 @@ impl RecognitionMetric for CautiousBasedMetric {
     fn ratio(&self) -> f32 {
         if !self.complete_cautious_cons.is_empty() {
             self.restricted_cautious_cons.len() as f32 / self.complete_cautious_cons.len() as f32
+        } else {
+            0.0
+        }
+    }
+}
+
+impl RecognitionMetric for UniquenessBasedMetric {
+    // Ratio of all weighted landmarks of a hypotheses to all weighted landmarks that overlap with
+    // the activated facets/observations
+    fn ratio(&self) -> f32 {
+        if self.total_weight > 0.0 {
+            self.achieved_weight / self.total_weight
         } else {
             0.0
         }
