@@ -228,8 +228,11 @@ def goal_rec_set_pddl_goal(instance_file_path: str, hypotheses_file_path: str):
     with open(hypotheses_file_path, "r") as hypotheses_file:
         first_hypothesis = hypotheses_file.readline()
 
+    instance_name = os.path.basename(instance_file_path)
+    instance_dir = os.path.dirname(instance_file_path)
+
     instance_h0_content = instance_content.replace("<HYPOTHESIS>", first_hypothesis)
-    instance_h0_path = fix_path("benchmarks/goal_recognition/instance_h0.pddl")
+    instance_h0_path = os.path.join(instance_dir, f"h0_{instance_name}")
 
     with open(instance_h0_path, "w+") as instance_h0_file:
         instance_h0_file.write(instance_h0_content)
